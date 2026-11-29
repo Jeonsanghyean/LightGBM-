@@ -213,3 +213,40 @@ def test_performance_with_kr_results(project):
     for h in ("한국 모델 성능 (E2)", "국가 간 일반화 (E3)", "한국 이상거래 유형별 Recall (E6)"):
         assert h in headers
     assert at.radio(key="thr_country").options == ["US", "KR"]
+
+
+def test_analysis_us_without_score_file_shows_notice(project):
+    """화면 4(미국): v1 실험 점수 파일이 없으면 오류 대신 실행 안내를 보여준다 (02 화면 흐름도 FL-4 예외)."""
+    (project / "outputs" / "test_scores.parquet").unlink()
+    at = run("analysis", "us", project)
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("python -m src.experiments" in w.value for w in at.warning)
+
+
+def _manual_form(project, amount, merchant):
+    at = AppTest.from_file(str(project / "app_v2.py"), default_timeout=60)
+    at.session_state["personal_section"] = "직접 입력"
+    at.run()
+    at.switch_page("views/personal.py").run()
+    next(n for n in at.number_input if n.label == "결제 금액 *").set_value(amount)
+    next(t for t in at.text_input if t.label == "가맹점 이름").input(merchant)
+    next(b for b in at.button if b.label == "저장").click().run()
+    return at
+
+
+@pytest.mark.parametrize("amount, merchant, message", [
+    (0.0, "김밥집", "결제 금액을 입력하세요"),
+    (9000.0, "4111 1111 1111 1111", "카드번호나 주민등록번호로 보이는 값"),
+])
+def test_manual_entry_rejects_invalid_and_saves_nothing(project, amount, merchant, message):
+    """화면 6 직접 입력 예외: 금액 0, 가맹점 칸의 카드번호(공개 테스트 번호) → 저장하지 않고 오류 (FL-6)."""
+    at = _manual_form(project, amount, merchant)
+    assert not at.exception, [e.value for e in at.exception]
+    assert any(message in e.value for e in at.error), [e.value for e in at.error]
+    assert PersonalStore().count() == 0
+
+
+def test_manual_entry_saves_valid_row(project):
+    at = _manual_form(project, 9000.0, "김밥집")
+    assert not at.exception
+    assert PersonalStore().count() == 1

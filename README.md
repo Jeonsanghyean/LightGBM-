@@ -21,11 +21,12 @@ python -m src.sources.sparkov      # 미국 데이터를 공통 스키마로 변
 python -m src.sources.aihub_card   # 한국 데이터 변환 (원본이 없으면 안내만 출력)
 python -m src.build_features_v2    # 신규 특징 생성 + 무작위 2,000건 재계산 검증 (약 2분)
 python -m src.experiments_country  # 국가별 실험 E1·E4·E5. 한국 특징 파일이 있으면 E2·E3·한국 E4·E5·E6도 실행, 약 10분
-python -m pytest -q                # 단위·화면 테스트 (107개 + 실데이터 있을 때 1개)
+python -m pytest -q                # 단위·화면 테스트 (111개 + 실데이터 있을 때 1개)
 streamlit run app_v2.py            # 확장 대시보드 (화면 1~6)
 ```
 
 - 결과 보고서: [docs/결과보고서_v2.md](docs/결과보고서_v2.md) · 검증 결과: [docs/검증결과_v2.md](docs/검증결과_v2.md)
+- MVP 문서 8종 (PRD → 화면 흐름도 → 기능 명세서 → 와이어프레임 → 권한 정책 → ERD → API(모듈 인터페이스) → QA): [docs/mvp/](docs/mvp/README.md)
 
 | 경로 | 내용 |
 |---|---|
