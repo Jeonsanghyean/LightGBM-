@@ -37,7 +37,11 @@ def flash(msg: str) -> None:
 
 st.title("개인 거래 입력")
 if "flash" in st.session_state:
-    st.success(st.session_state.pop("flash"))
+    # [v2 변경 2026-11-30] 무엇을: 결과 메시지를 토스트로도 표시 / 왜: '확인 결과 저장' 뒤에는 편집 표가 화면을 한 번 더
+    #   다시 그려 상단 메시지가 바로 지워졌음 / 어떻게: 다시 그려도 몇 초 남는 st.toast를 함께 사용
+    _msg = st.session_state.pop("flash")
+    st.success(_msg)
+    st.toast(_msg, icon="✅")
 st.info(
     "카드번호 전체, CVC, 비밀번호, 인증번호는 입력하지 마세요. 카드는 ‘생활카드’처럼 별칭으로 구분합니다.\n\n"
     f"입력한 거래는 이 컴퓨터의 로컬 폴더에만 저장되며 외부로 전송되지 않고 모델 학습에도 쓰이지 않습니다. "

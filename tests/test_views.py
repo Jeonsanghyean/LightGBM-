@@ -250,3 +250,14 @@ def test_manual_entry_saves_valid_row(project):
     at = _manual_form(project, 9000.0, "김밥집")
     assert not at.exception
     assert PersonalStore().count() == 1
+
+
+def test_personal_flash_message_also_shows_toast(project):
+    """저장·삭제 결과 메시지는 상단 알림과 함께 토스트로도 뜬다 (확인 결과 저장 뒤 상단 알림이 바로 지워지는 문제 대응)."""
+    at = AppTest.from_file(str(project / "app_v2.py"), default_timeout=60)
+    at.session_state["flash"] = "확인 결과 1건을 저장했습니다."
+    at.run()
+    at.switch_page("views/personal.py").run()
+    assert not at.exception
+    assert [t.value for t in at.toast] == ["확인 결과 1건을 저장했습니다."]
+    assert any("확인 결과 1건을 저장했습니다." in s.value for s in at.success)
