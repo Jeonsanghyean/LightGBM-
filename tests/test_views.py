@@ -176,3 +176,77 @@ def test_personal_analysis_shows_saved_feedback(project, with_feedback):
     assert not at.exception, [e.value for e in at.exception]
     expect = ("사기였음 1건", "미확인 7건") if with_feedback else ("사기였음 0건", "미확인 8건")
     assert any(all(e in c.value for e in expect) for c in at.caption)
+
+
+def test_performance_with_kr_results(project):
+    """화면 5: 한국 결과 파일이 있으면 E2·E3·E6 표와 국가별 E4·E5를 보여주고, 미국 표는 미국 행만 쓴다.
+    결과는 가짜 한국 행으로 만든 것이며 화면 동작 확인용이다."""
+    import shutil
+
+    from src import build_features_v2 as bf
+    from src import experiments_country as ec
+    from src.sources import aihub_card as kr
+    from tests.test_kr_experiments import fake_kr_raw, fake_us_seg
+
+    v2 = project / "outputs" / "v2"
+    v2.unlink()
+    shutil.copytree(ROOT / "outputs" / "v2", v2)
+    common, extra = kr.to_common(fake_kr_raw())
+    common["segment"] = kr.assign_segments(common).values
+    (project / bf.KR).mkdir(parents=True)
+    common.to_parquet(project / bf.KR / "transactions.parquet", index=False)
+    extra.to_parquet(project / bf.KR / "extra.parquet", index=False)
+    bf.build_kr()
+    seg = ec.load_kr(f"{bf.KR}/features_v2.parquet")
+    res = ec.run_kr(seg)
+    for name, k in (("e4_location_effect.csv", "loc"), ("e5_group_ablation.csv", "abl"), ("cost_thresholds_v2.csv", "thr")):
+        pd.concat([pd.read_csv(v2 / name), res[k]], ignore_index=True).to_csv(v2 / name, index=False)
+    res["perf"].to_csv(v2 / "e2_kr_performance.csv", index=False)
+    res["types"].to_csv(v2 / "e6_kr_type_recall.csv", index=False)
+    ec.run_cross(fake_us_seg(), seg).to_csv(v2 / "e3_cross_country.csv", index=False)
+
+    at = run("performance", "us", project)
+    assert not at.exception, [e.value for e in at.exception]
+    unmeasured = [i.value for i in at.info if "미측정" in i.value]
+    assert unmeasured == [], unmeasured
+    headers = [h.value for h in at.subheader]
+    for h in ("한국 모델 성능 (E2)", "국가 간 일반화 (E3)", "한국 이상거래 유형별 Recall (E6)"):
+        assert h in headers
+    assert at.radio(key="thr_country").options == ["US", "KR"]
+
+
+def test_analysis_us_without_score_file_shows_notice(project):
+    """화면 4(미국): v1 실험 점수 파일이 없으면 오류 대신 실행 안내를 보여준다 (02 화면 흐름도 FL-4 예외)."""
+    (project / "outputs" / "test_scores.parquet").unlink()
+    at = run("analysis", "us", project)
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("python -m src.experiments" in w.value for w in at.warning)
+
+
+def _manual_form(project, amount, merchant):
+    at = AppTest.from_file(str(project / "app_v2.py"), default_timeout=60)
+    at.session_state["personal_section"] = "직접 입력"
+    at.run()
+    at.switch_page("views/personal.py").run()
+    next(n for n in at.number_input if n.label == "결제 금액 *").set_value(amount)
+    next(t for t in at.text_input if t.label == "가맹점 이름").input(merchant)
+    next(b for b in at.button if b.label == "저장").click().run()
+    return at
+
+
+@pytest.mark.parametrize("amount, merchant, message", [
+    (0.0, "김밥집", "결제 금액을 입력하세요"),
+    (9000.0, "4111 1111 1111 1111", "카드번호나 주민등록번호로 보이는 값"),
+])
+def test_manual_entry_rejects_invalid_and_saves_nothing(project, amount, merchant, message):
+    """화면 6 직접 입력 예외: 금액 0, 가맹점 칸의 카드번호(공개 테스트 번호) → 저장하지 않고 오류 (FL-6)."""
+    at = _manual_form(project, amount, merchant)
+    assert not at.exception, [e.value for e in at.exception]
+    assert any(message in e.value for e in at.error), [e.value for e in at.error]
+    assert PersonalStore().count() == 0
+
+
+def test_manual_entry_saves_valid_row(project):
+    at = _manual_form(project, 9000.0, "김밥집")
+    assert not at.exception
+    assert PersonalStore().count() == 1

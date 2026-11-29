@@ -5,6 +5,8 @@
 - 개인: src.risk.score로 그 자리에서 계산한다(라벨 없음).
 - 한국: 데이터 미확보 → 안내만.
 """
+import os
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -42,6 +44,12 @@ if src == "kr":
     st.stop()
 
 if src == "us":
+    # [v2 변경 2026-11-29] 무엇을: 점수 파일이 없을 때 안내 후 멈춤 / 왜: v1 실험 전에는 FileNotFoundError로 화면이 멈췄음
+    #   (MVP 화면 흐름도 FL-4 작성 중 발견) / 어떻게: 파일 존재 확인
+    if not os.path.exists("outputs/test_scores.parquet"):
+        st.warning("미국 거래 점수 파일(`outputs/test_scores.parquet`)이 없습니다. "
+                   "`python -m src.build_data`, `python -m src.experiments`를 먼저 실행하세요.")
+        st.stop()
     d = us_scores()
     st.caption("미국 원본 Test 구간 전체의 LightGBM(v1 6개 특징, 양성 가중치 10) 점수입니다. 이 구간은 학습·임계값 선택에 쓰지 않았습니다.")
     labeled = True
